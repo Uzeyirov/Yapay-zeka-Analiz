@@ -3,8 +3,9 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
-    AnalysisCreateView, DashboardView, InvestorReportViewSet, LoginView,
-    MeView, RegisterView, ReportViewSet, SectorListView, StartupViewSet,
+    AIErrorAnalyticsView, AnalysisCreateView, DashboardView,
+    InvestorReportViewSet, LoginView, MeView, RegisterView, ReportViewSet,
+    SectorListView, StartupViewSet,
 )
 
 router = DefaultRouter()
@@ -22,5 +23,10 @@ urlpatterns = [
     path('sectors/', SectorListView.as_view(), name='sectors'),
     path('dashboard/', DashboardView.as_view(), name='dashboard'),
     path('analyses/', AnalysisCreateView.as_view(), name='analysis-create'),
+    path(
+        'ai/error-analytics/',
+        AIErrorAnalyticsView.as_view(),
+        name='ai-error-analytics',
+    ),
     path('', include(router.urls)),
 ]

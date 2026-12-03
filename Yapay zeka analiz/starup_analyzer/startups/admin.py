@@ -27,3 +27,17 @@ class AnalysisReportAdmin(admin.ModelAdmin):
     )
     list_filter = ('is_approved',)
     list_editable = ('is_approved',)
+
+
+from .models import AIErrorLog, AnalysisReport, Sector, Startup
+
+
+@admin.register(AIErrorLog)
+class AIErrorLogAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'category', 'model_name', 'error_code',
+        'duration', 'used_fallback', 'startup', 'created_at',
+    )
+    list_filter = ('category', 'used_fallback', 'model_name')
+    search_fields = ('message', 'error_code', 'model_name', 'startup__name')
+    readonly_fields = ('created_at',)

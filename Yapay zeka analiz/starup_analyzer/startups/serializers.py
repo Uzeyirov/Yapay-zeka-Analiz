@@ -112,3 +112,44 @@ def user_payload(user):
         'name': user.first_name or user.username,
         'role': get_role(user),
     }
+
+
+import re
+
+
+class AnalysisInputSerializer(serializers.ModelSerializer):
+    """Analiz formunun gönderdiği alanlar ve girdi doğrulama."""
+    sector = serializers.SlugRelatedField(
+        slug_field='code', queryset=Sector.objects.filter(is_active=True)
+    )
+
+    class Meta:
+        model = Startup
+        fields = [
+            'name', 'sector', 'idea_summary', 'target_audience', 'revenue_model'
+        ]
+
+    def _clean_text(self, value: str, field_label: str, min_len: int) -> str:
+        cleaned = re.sub(r'\s+', ' ', (value or '')).strip()
+        if len(cleaned) < min_len:
+            raise serializers.ValidationError(
+                f'{field_label} en az {min_len} karakter olmalıdır.'
+            )
+        # Yalnız simvol/durğu işarələrindən ibarət mənasız girişləri bloklayır
+        if not re.search(r'[A-Za-zÇĞİÖŞÜƏçğıöşüə0-9]{2,}', cleaned):
+            raise serializers.ValidationError(
+                f'{field_label} anlamlı metin içermelidir.'
+            )
+        return cleaned
+
+    def validate_name(self, value):
+        return self._clean_text(value, 'Girişim adı', min_len=2)
+
+    def validate_idea_summary(self, value):
+        return self._clean_text(value, 'İş fikri özeti', min_len=20)
+
+    def validate_target_audience(self, value):
+        return self._clean_text(value, 'Hedef kitle', min_len=3)
+
+    def validate_revenue_model(self, value):
+        return self._clean_text(value, 'Gelir modeli', min_len=3)

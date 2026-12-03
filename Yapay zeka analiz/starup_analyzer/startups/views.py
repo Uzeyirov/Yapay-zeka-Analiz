@@ -25,7 +25,7 @@ from .serializers import (
     InvestorReportDetailSerializer, InvestorReportListSerializer,
     LoginSerializer, RegisterSerializer, StartupSerializer, user_payload,
 )
-from .services import create_report_for
+from .services import create_report_for, get_error_analytics
 
 
 # ---------------------------------------------------------------- Kimlik
@@ -166,6 +166,16 @@ class AnalysisCreateView(APIView):
             AnalysisReportSerializer(report).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class AIErrorAnalyticsView(APIView):
+    """AI hata kayıtlarının özet analizini döndürür."""
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(tags=['analysis'])
+    def get(self, request):
+        return Response(get_error_analytics())
 
 
 # ------------------------------------------------------------ Girişimci

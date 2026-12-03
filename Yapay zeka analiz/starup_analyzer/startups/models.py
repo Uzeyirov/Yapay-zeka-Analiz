@@ -102,3 +102,52 @@ class AnalysisReport(models.Model):
             f'{self.startup.name} - Rapor ({self.report_id_code}) - Skor: '
             f'{self.market_score}'
         )
+
+
+class AIErrorLog(models.Model):
+    class ErrorCategory(models.TextChoices):
+        MISSING_API_KEY = 'missing_api_key', 'API Anahtarı Eksik'
+        API_ERROR = 'api_error', 'Gemini API Hatası'
+        INVALID_JSON = 'invalid_json', 'Geçersiz JSON / Parse Hatası'
+        MISSING_FIELDS = 'missing_fields', 'Eksik Yanıt Alanları'
+        UNEXPECTED = 'unexpected', 'Beklenmeyen Hata'
+
+    startup = models.ForeignKey(
+        Startup,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='ai_error_logs',
+        verbose_name='Girişim',
+    )
+    model_name = models.CharField(
+        max_length=100, blank=True, default='', verbose_name='Model Adı'
+    )
+    category = models.CharField(
+        max_length=32,
+        choices=ErrorCategory.choices,
+        default=ErrorCategory.UNEXPECTED,
+        verbose_name='Hata Kategorisi',
+    )
+    error_code = models.CharField(
+        max_length=64, blank=True, default='', verbose_name='Hata Kodu'
+    )
+    message = models.TextField(verbose_name='Hata Detayı')
+    raw_response = models.TextField(
+        blank=True, default='', verbose_name='Ham Model Yanıtı'
+    )
+    duration = models.FloatField(default=0.0, verbose_name='Süre (sn)')
+    used_fallback = models.BooleanField(
+        default=True, verbose_name='Fallback Kullanıldı'
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True, verbose_name='Oluşturulma Tarihi'
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'AI Hata Kaydı'
+        verbose_name_plural = 'AI Hata Kayıtları'
+
+    def __str__(self):
+        return f'[{self.category}] {self.model_name or "N/A"} - {self.error_code or "ERR"}'
