@@ -22,8 +22,11 @@ from .permissions import (
 )
 from .serializers import (
     AnalysisInputSerializer, AnalysisReportSerializer,
-    InvestorReportDetailSerializer, InvestorReportListSerializer,
     LoginSerializer, RegisterSerializer, StartupSerializer, user_payload,
+)
+from .serializers_yatirimci import (
+    YatirimciRaporDetaySerializer, YatirimciRaporListeSerializer,
+    YayinDurumuSerializer,
 )
 from .services import create_report_for, get_error_analytics
 
@@ -231,17 +234,107 @@ class ReportViewSet(viewsets.ReadOnlyModelViewSet):
         )
         return resp
 
-    @extend_schema(request=None, responses=AnalysisReportSerializer)
+    # ---------------------------------------------- Yayın isteği akışı
+    def _sahip_mi(self, request, rapor):
+        return rapor.startup.user_id == request.user.id
+
+    @extend_schema(
+        request=inline_serializer('YayinIstegiIn', {
+            'izin': serializers.BooleanField(),
+        }),
+        responses=YayinDurumuSerializer,
+        tags=['yayin'],
+    )
+    @action(detail=True, methods=['post'], url_path='yayin-istegi')
+    def yayin_istegi(self, request, pk=None):
+        """Girişimci: raporumu ve e-postamı yatırımcılara göstermek için istek."""
+        rapor = self.get_object()
+        if not self._sahip_mi(request, rapor):
+            return Response(
+                {'detail': 'Bu rapor size ait değil.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if request.data.get('izin') not in (True, 'true', 'True', '1', 1):
+            return Response(
+                {'detail': 'Yayın isteği için e-posta paylaşım izni vermelisiniz.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        durum = AnalysisReport.YayinDurumu
+        if rapor.yayin_durumu == durum.BEKLEMEDE:
+            return Response(
+                {'detail': 'İsteğiniz zaten onay bekliyor.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if rapor.yayin_durumu == durum.ONAYLANDI:
+            return Response(
+                {'detail': 'Rapor zaten yatırımcı panelinde yayında.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        rapor.yayin_istegi_gonder()
+        return Response(YayinDurumuSerializer(rapor).data)
+
+    @extend_schema(request=None, responses=YayinDurumuSerializer, tags=['yayin'])
+    @action(detail=True, methods=['post'], url_path='istegi-geri-cek')
+    def istegi_geri_cek(self, request, pk=None):
+        """Girişimci: isteği geri çek / yayından kaldır."""
+        rapor = self.get_object()
+        if not self._sahip_mi(request, rapor):
+            return Response(
+                {'detail': 'Bu rapor size ait değil.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        rapor.istegi_geri_cek()
+        return Response(YayinDurumuSerializer(rapor).data)
+
+    @extend_schema(request=None, responses=AnalysisReportSerializer, tags=['yayin'])
     @action(
         detail=True, methods=['post'], permission_classes=[IsAdminRole]
     )
     def approve(self, request, pk=None):
-        report = self.get_object()
-        report.is_approved = request.data.get('approved', True) in (
-            True, 'true', 'True', '1', 1
-        )
-        report.save(update_fields=['is_approved'])
-        return Response(AnalysisReportSerializer(report).data)
+        """Admin: bekleyen isteği onayla (approved=false ise yayından kaldırır)."""
+        rapor = self.get_object()
+        onay = request.data.get('approved', True) in (True, 'true', 'True', '1', 1)
+        if not onay:
+            rapor.istegi_geri_cek()
+        elif (
+            rapor.yayin_durumu != AnalysisReport.YayinDurumu.BEKLEMEDE
+            or not rapor.paylasim_izni
+        ):
+            return Response(
+                {'detail': 'Yalnızca girişimcinin izinli yayın isteği onaylanabilir.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        else:
+            rapor.onayla()
+        return Response(AnalysisReportSerializer(rapor).data)
+
+    @extend_schema(
+        request=inline_serializer('RedIn', {
+            'neden': serializers.CharField(required=False),
+        }),
+        responses=YayinDurumuSerializer,
+        tags=['yayin'],
+    )
+    @action(
+        detail=True, methods=['post'], permission_classes=[IsAdminRole]
+    )
+    def reddet(self, request, pk=None):
+        rapor = self.get_object()
+        rapor.reddet(str(request.data.get('neden', '')))
+        return Response(YayinDurumuSerializer(rapor).data)
+
+
+class YayinRaporlarimView(APIView):
+    """Girişimcinin kendi raporları ve yayın isteği durumları."""
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=YayinDurumuSerializer(many=True), tags=['yayin'])
+    def get(self, request):
+        raporlar = AnalysisReport.objects.filter(
+            startup__user=request.user
+        ).select_related('startup', 'startup__sector')
+        return Response(YayinDurumuSerializer(raporlar, many=True).data)
 
 
 # ------------------------------------------------------------ Yatırımcı
@@ -252,21 +345,22 @@ class ReportViewSet(viewsets.ReadOnlyModelViewSet):
     ]),
 )
 class InvestorReportViewSet(viewsets.ReadOnlyModelViewSet):
-    """Sadece onaylı raporlar, girişimci kimliği olmadan."""
+    """Yalnızca admin onaylı ve girişimcinin e-posta iznini verdiği raporlar."""
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsInvestorOrAdmin]
 
     def get_serializer_class(self):
         if self.action == 'retrieve':
-            return InvestorReportDetailSerializer
-        return InvestorReportListSerializer
+            return YatirimciRaporDetaySerializer
+        return YatirimciRaporListeSerializer
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return AnalysisReport.objects.none()
-        qs = AnalysisReport.objects.filter(is_approved=True).select_related(
-            'startup', 'startup__sector'
-        )
+        qs = AnalysisReport.objects.filter(
+            yayin_durumu=AnalysisReport.YayinDurumu.ONAYLANDI,
+            paylasim_izni=True,
+        ).select_related('startup', 'startup__sector', 'startup__user')
         sector = self.request.query_params.get('sector')
         if sector:
             qs = qs.filter(startup__sector__code=sector)

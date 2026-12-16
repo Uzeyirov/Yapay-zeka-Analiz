@@ -5,7 +5,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from .views import (
     AIErrorAnalyticsView, AnalysisCreateView, DashboardView,
     InvestorReportViewSet, LoginView, MeView, RegisterView, ReportViewSet,
-    SectorListView, StartupViewSet,
+    SectorListView, StartupViewSet, YayinRaporlarimView,
 )
 
 router = DefaultRouter()
@@ -27,6 +27,11 @@ urlpatterns = [
         'ai/error-analytics/',
         AIErrorAnalyticsView.as_view(),
         name='ai-error-analytics',
+    ),
+    path(
+        'yayin/raporlarim/',
+        YayinRaporlarimView.as_view(),
+        name='yayin-raporlarim',
     ),
     path('', include(router.urls)),
 ]

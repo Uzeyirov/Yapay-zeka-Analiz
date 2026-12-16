@@ -35,6 +35,7 @@
             <button onclick="switchScreen('screen-result')" id="btn-screen-result" class="nav-screen-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-black font-medium transition">4. Sonuç</button>
             <button onclick="switchScreen('screen-report')" id="btn-screen-report" class="nav-screen-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-black font-medium transition">5. Rapor</button>
             <button onclick="switchScreen('screen-investor')" id="btn-screen-investor" class="nav-screen-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-black font-medium transition">6. Yatırımcı Paneli</button>
+            <button onclick="switchScreen('screen-yayin')" id="btn-screen-yayin" class="nav-screen-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-black font-medium transition">7. Yayın İsteklerim</button>
         </div>
 
         <div id="headerSessionBox" class="hidden items-center space-x-2 text-xs">
@@ -359,6 +360,9 @@
                         <p class="text-xs text-slate-500 mt-0.5">Onaylı girişim raporları.</p>
                     </div>
                     <form onsubmit="handleInvestorSearch(event)" class="flex items-center space-x-2">
+                        <select id="investorSectorFilter" class="bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-900">
+                            <option value="">Tüm Sektörler</option>
+                        </select>
                         <input id="investorSearchInput" type="text" placeholder="Ara..." class="bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-900">
                         <button type="submit" class="bg-slate-900 hover:bg-black text-white px-4 py-2 rounded-lg text-xs font-medium transition">Filtrele</button>
                     </form>
@@ -372,6 +376,19 @@
             </div>
         </section>
 
+        <!-- ========================================== -->
+        <!-- EKRAN 7: YAYIN İSTEKLERİM (GİRİŞİMCİ) -->
+        <!-- ========================================== -->
+        <section id="screen-yayin" class="screen">
+            <div class="space-y-6">
+                <div class="border-b border-slate-200 pb-5">
+                    <h2 class="text-xl font-bold text-slate-900">Yayın İsteklerim</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Raporunuzun yatırımcılara gösterilmesi için istek gönderin. Admin onayından sonra raporunuz ve e-posta adresiniz yatırımcı panelinde görünür.</p>
+                </div>
+                <div id="yayinListesi" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+        </section>
+
     </main>
 
     <!-- FOOTER -->
@@ -381,5 +398,6 @@
 
     <!-- Ayrılmış JS -->
     <script src="/static/js/app.js"></script>
+    <script src="/static/js/yatirimci.js"></script>
 </body>
 </html>

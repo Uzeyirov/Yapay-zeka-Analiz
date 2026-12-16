@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
 from django.db import models
+from django.utils import timezone
 
 
 class Sector(models.Model):
@@ -56,6 +57,12 @@ class Startup(models.Model):
 
 
 class AnalysisReport(models.Model):
+    class YayinDurumu(models.TextChoices):
+        YOK = 'yok', 'İstek Yok'
+        BEKLEMEDE = 'beklemede', 'Onay Bekliyor'
+        ONAYLANDI = 'onaylandi', 'Yayında'
+        REDDEDILDI = 'reddedildi', 'Reddedildi'
+
     startup = models.ForeignKey(
         Startup,
         on_delete=models.CASCADE,
@@ -80,6 +87,26 @@ class AnalysisReport(models.Model):
     is_approved = models.BooleanField(
         default=False, verbose_name='Yatırımcı Panelinde Yayınla'
     )
+    # --- Yayın isteği akışı: girişimci ister -> admin onaylar -> yatırımcı görür
+    yayin_durumu = models.CharField(
+        max_length=20,
+        choices=YayinDurumu.choices,
+        default=YayinDurumu.YOK,
+        db_index=True,
+        verbose_name='Yayın Durumu',
+    )
+    paylasim_izni = models.BooleanField(
+        default=False, verbose_name='E-posta Paylaşım İzni'
+    )
+    yayin_istek_tarihi = models.DateTimeField(
+        null=True, blank=True, verbose_name='Yayın İsteği Tarihi'
+    )
+    inceleme_tarihi = models.DateTimeField(
+        null=True, blank=True, verbose_name='Admin İnceleme Tarihi'
+    )
+    red_nedeni = models.CharField(
+        max_length=500, blank=True, default='', verbose_name='Red Nedeni'
+    )
     created_at = models.DateTimeField(
         auto_now_add=True, verbose_name='Rapor Tarihi'
     )
@@ -96,6 +123,52 @@ class AnalysisReport(models.Model):
         if self.market_score >= 60:
             return 'Orta Pazar Potansiyeli'
         return 'Zayıf Pazar Potansiyeli'
+
+    # ------------------------------------------------ Yayın akışı
+    def _durum_guncelle(self, **alanlar):
+        for ad, deger in alanlar.items():
+            setattr(self, ad, deger)
+        self.save(update_fields=list(alanlar.keys()))
+
+    def yayin_istegi_gonder(self):
+        """Girişimci izin verir ve admin onayına gönderir."""
+        self._durum_guncelle(
+            yayin_durumu=self.YayinDurumu.BEKLEMEDE,
+            paylasim_izni=True,
+            yayin_istek_tarihi=timezone.now(),
+            inceleme_tarihi=None,
+            red_nedeni='',
+            is_approved=False,
+        )
+
+    def onayla(self):
+        """Admin onayı. İzin yoksa asla yayınlanmaz."""
+        if not self.paylasim_izni:
+            raise ValueError('Girişimci paylaşım izni vermemiş.')
+        self._durum_guncelle(
+            yayin_durumu=self.YayinDurumu.ONAYLANDI,
+            is_approved=True,
+            inceleme_tarihi=timezone.now(),
+            red_nedeni='',
+        )
+
+    def reddet(self, neden=''):
+        self._durum_guncelle(
+            yayin_durumu=self.YayinDurumu.REDDEDILDI,
+            is_approved=False,
+            paylasim_izni=False,
+            inceleme_tarihi=timezone.now(),
+            red_nedeni=(neden or '')[:500],
+        )
+
+    def istegi_geri_cek(self):
+        """Girişimci isteğini geri çeker ya da yayından kaldırır."""
+        self._durum_guncelle(
+            yayin_durumu=self.YayinDurumu.YOK,
+            is_approved=False,
+            paylasim_izni=False,
+            yayin_istek_tarihi=None,
+        )
 
     def __str__(self):
         return (
